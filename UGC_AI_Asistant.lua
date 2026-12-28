@@ -103,13 +103,13 @@ local objectButton = create("TextButton", {
 corner(objectButton, 6)
 
 local sendButton = create("TextButton", {
-    Name = "SendButton",
+    Name = "EnterButton",
     Position = UDim2.new(1, -51, 0, 7),
     Size = UDim2.new(0, 44, 1, -14),
     BackgroundColor3 = Color3.fromRGB(0, 65, 85),
-    Text = "➤",
+    Text = "ENTER",
     TextColor3 = Color3.fromRGB(255, 255, 255),
-    TextSize = 20,
+    TextSize = 10,
     Font = Enum.Font.GothamBold,
     BorderSizePixel = 0
 }, bar)
