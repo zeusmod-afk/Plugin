@@ -1,5 +1,5 @@
--- UGC AI ASSISTANT V4
--- Enrai AI + Mobile Command Bar + Object Explorer
+-- UGC AI ASSISTANT V5
+-- FULLSCREEN AI BUILDER + REAL 3D OBJECT CREATION
 
 local CoreGui = game:GetService("CoreGui")
 local Workspace = game:GetService("Workspace")
@@ -7,21 +7,18 @@ local HttpService = game:GetService("HttpService")
 
 local API_URL = "http://127.0.0.1:8765/ask"
 
--- CLEANUP
 pcall(function()
-    local old = CoreGui:FindFirstChild("UGCAssistantV4")
+    local old = CoreGui:FindFirstChild("UGCAssistantV5")
     if old then old:Destroy() end
 end)
 
--- TOOLBAR
 local toolbar = plugin:CreateToolbar("UGC Assistant")
 local openButton = toolbar:CreateButton(
     "OpenUGCAssistant",
-    "Buka UGC AI Assistant",
+    "Buka UGC AI Builder",
     ""
 )
 
--- UI HELPERS
 local function create(class, props, parent)
     local obj = Instance.new(class)
     for k, v in pairs(props or {}) do
@@ -37,282 +34,249 @@ local function corner(parent, radius)
     }, parent)
 end
 
-local function stroke(parent, color)
+local function outline(parent)
     create("UIStroke", {
-        Color = color or Color3.fromRGB(0, 190, 220),
+        Color = Color3.fromRGB(0, 190, 220),
         Thickness = 1,
-        Transparency = 0.25
+        Transparency = 0.2
     }, parent)
 end
 
--- MAIN GUI
+-- ROOT
 local gui = create("ScreenGui", {
-    Name = "UGCAssistantV4",
+    Name = "UGCAssistantV5",
     ResetOnSpawn = false,
     IgnoreGuiInset = true,
     DisplayOrder = 999
 }, CoreGui)
 
--- COMMAND BAR
-local bar = create("Frame", {
-    Name = "CommandBar",
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -25),
-    Size = UDim2.new(0.94, 0, 0, 54),
-    BackgroundColor3 = Color3.fromRGB(0, 120, 155),
+-- MAIN PANEL
+local panel = create("Frame", {
+    Name = "MainPanel",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.48, 0),
+    Size = UDim2.new(0.96, 0, 0.88, 0),
+    BackgroundColor3 = Color3.fromRGB(8, 14, 22),
     BorderSizePixel = 0
 }, gui)
-corner(bar, 7)
 
-create("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 85, 120)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 155, 185)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 85, 120))
-    })
-}, bar)
+corner(panel, 12)
+outline(panel)
 
-local input = create("TextBox", {
-    Name = "CommandInput",
-    Position = UDim2.new(0, 10, 0, 5),
-    Size = UDim2.new(1, -116, 1, -10),
+-- HEADER
+local header = create("Frame", {
+    Position = UDim2.new(0, 0, 0, 0),
+    Size = UDim2.new(1, 0, 0, 48),
+    BackgroundColor3 = Color3.fromRGB(13, 30, 42),
+    BorderSizePixel = 0
+}, panel)
+corner(header, 12)
+
+create("TextLabel", {
+    Position = UDim2.new(0, 14, 0, 0),
+    Size = UDim2.new(0.7, 0, 1, 0),
     BackgroundTransparency = 1,
-    Text = "",
-    PlaceholderText = "Tanya atau perintahkan AI...",
-    PlaceholderColor3 = Color3.fromRGB(205, 230, 235),
-    TextColor3 = Color3.new(1, 1, 1),
+    Text = "UGC AI BUILDER  /  V5",
+    TextColor3 = Color3.fromRGB(100, 225, 240),
     TextSize = 15,
-    Font = Enum.Font.Gotham,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    ClearTextOnFocus = false
-}, bar)
-
-local objButton = create("TextButton", {
-    Position = UDim2.new(1, -101, 0, 7),
-    Size = UDim2.new(0, 44, 1, -14),
-    BackgroundColor3 = Color3.fromRGB(0, 60, 85),
-    Text = "OBJ",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 12,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, bar)
-corner(objButton, 6)
-
-local sendButton = create("TextButton", {
-    Position = UDim2.new(1, -52, 0, 7),
-    Size = UDim2.new(0, 45, 1, -14),
-    BackgroundColor3 = Color3.fromRGB(0, 60, 85),
-    Text = "ENTER",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 10,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, bar)
-corner(sendButton, 6)
-
--- STATUS
-local status = create("TextLabel", {
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -82),
-    Size = UDim2.new(0.94, 0, 0, 20),
-    BackgroundTransparency = 1,
-    Text = "UGC AI V4 siap",
-    TextColor3 = Color3.fromRGB(130, 220, 230),
-    TextSize = 11,
-    Font = Enum.Font.Gotham
-}, gui)
-
-local function notify(message)
-    status.Text = tostring(message)
-end
-
--- CHAT PANEL
-local chat = create("Frame", {
-    Name = "ChatPanel",
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -110),
-    Size = UDim2.new(0.94, 0, 0.43, 0),
-    BackgroundColor3 = Color3.fromRGB(12, 19, 28),
-    BorderSizePixel = 0,
-    Visible = true
-}, gui)
-corner(chat, 10)
-stroke(chat)
-
-local chatTitle = create("TextLabel", {
-    Position = UDim2.new(0, 12, 0, 5),
-    Size = UDim2.new(1, -50, 0, 28),
-    BackgroundTransparency = 1,
-    Text = "UGC AI  /  ENRAI",
-    TextColor3 = Color3.fromRGB(100, 220, 240),
-    TextSize = 13,
     Font = Enum.Font.GothamBold,
     TextXAlignment = Enum.TextXAlignment.Left
-}, chat)
+}, header)
 
-local closeChat = create("TextButton", {
-    Position = UDim2.new(1, -35, 0, 5),
-    Size = UDim2.new(0, 27, 0, 25),
-    BackgroundColor3 = Color3.fromRGB(100, 40, 45),
+local status = create("TextLabel", {
+    Position = UDim2.new(0, 14, 0, 48),
+    Size = UDim2.new(1, -28, 0, 24),
+    BackgroundTransparency = 1,
+    Text = "ENRAI AI READY",
+    TextColor3 = Color3.fromRGB(120, 210, 220),
+    TextSize = 11,
+    Font = Enum.Font.Gotham,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, panel)
+
+local closeButton = create("TextButton", {
+    Position = UDim2.new(1, -40, 0, 7),
+    Size = UDim2.new(0, 30, 0, 30),
+    BackgroundColor3 = Color3.fromRGB(110, 42, 48),
     Text = "×",
     TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 18,
+    TextSize = 20,
     Font = Enum.Font.GothamBold,
     BorderSizePixel = 0
-}, chat)
-corner(closeChat, 5)
+}, header)
+corner(closeButton, 6)
 
-local messages = create("ScrollingFrame", {
-    Position = UDim2.new(0, 8, 0, 36),
-    Size = UDim2.new(1, -16, 1, -44),
-    BackgroundColor3 = Color3.fromRGB(7, 12, 19),
+-- CHAT HISTORY
+local chat = create("ScrollingFrame", {
+    Name = "ChatHistory",
+    Position = UDim2.new(0, 10, 0, 78),
+    Size = UDim2.new(1, -20, 1, -160),
+    BackgroundColor3 = Color3.fromRGB(5, 10, 16),
     BorderSizePixel = 0,
-    ScrollBarThickness = 3,
+    ScrollBarThickness = 4,
     CanvasSize = UDim2.new(0, 0, 0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y
-}, chat)
-corner(messages, 6)
+}, panel)
+corner(chat, 8)
 
-local messageLayout = create("UIListLayout", {
-    Padding = UDim.new(0, 6),
+local chatLayout = create("UIListLayout", {
+    Padding = UDim.new(0, 8),
     SortOrder = Enum.SortOrder.LayoutOrder
-}, messages)
+}, chat)
 
 create("UIPadding", {
-    PaddingTop = UDim.new(0, 7),
-    PaddingBottom = UDim.new(0, 7),
-    PaddingLeft = UDim.new(0, 7),
-    PaddingRight = UDim.new(0, 7)
-}, messages)
+    PaddingTop = UDim.new(0, 9),
+    PaddingBottom = UDim.new(0, 9),
+    PaddingLeft = UDim.new(0, 8),
+    PaddingRight = UDim.new(0, 8)
+}, chat)
 
-local messageCount = 0
+local messageOrder = 0
 
-local function addMessage(sender, text, isAI)
-    messageCount = messageCount + 1
-
-    local color = isAI
-        and Color3.fromRGB(15, 55, 65)
-        or Color3.fromRGB(30, 40, 55)
+local function addMessage(sender, message, isAI)
+    messageOrder = messageOrder + 1
 
     local bubble = create("Frame", {
-        Size = UDim2.new(1, -4, 0, 50),
+        Size = UDim2.new(1, -4, 0, 45),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = color,
+        BackgroundColor3 = isAI
+            and Color3.fromRGB(13, 55, 64)
+            or Color3.fromRGB(27, 39, 53),
         BorderSizePixel = 0,
-        LayoutOrder = messageCount
-    }, messages)
-    corner(bubble, 7)
+        LayoutOrder = messageOrder
+    }, chat)
 
-    local label = create("TextLabel", {
-        Position = UDim2.new(0, 9, 0, 5),
-        Size = UDim2.new(1, -18, 0, 0),
+    corner(bubble, 8)
+
+    create("UIPadding", {
+        PaddingTop = UDim.new(0, 8),
+        PaddingBottom = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 10),
+        PaddingRight = UDim.new(0, 10)
+    }, bubble)
+
+    create("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
-        Text = sender .. "\n" .. tostring(text),
-        TextColor3 = Color3.fromRGB(225, 240, 245),
-        TextSize = 12,
+        Text = sender .. "\n" .. tostring(message),
+        TextColor3 = Color3.fromRGB(230, 240, 245),
+        TextSize = 13,
         Font = Enum.Font.Gotham,
         TextWrapped = true,
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top
     }, bubble)
 
-    create("UIPadding", {
-        PaddingBottom = UDim.new(0, 7)
-    }, bubble)
-
     task.defer(function()
-        messages.CanvasPosition = Vector2.new(
+        chat.CanvasPosition = Vector2.new(
             0,
-            math.max(0, messageLayout.AbsoluteContentSize.Y)
+            math.max(0, chat.AbsoluteCanvasSize.Y)
         )
     end)
 end
 
-closeChat.MouseButton1Click:Connect(function()
-    chat.Visible = false
-end)
+-- INPUT AREA
+local inputArea = create("Frame", {
+    Position = UDim2.new(0, 10, 1, -72),
+    Size = UDim2.new(1, -20, 0, 60),
+    BackgroundColor3 = Color3.fromRGB(0, 105, 140),
+    BorderSizePixel = 0
+}, panel)
 
--- OBJECT EXPLORER
-local explorer = create("Frame", {
-    Name = "ObjectExplorer",
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -110),
-    Size = UDim2.new(0.94, 0, 0.55, 0),
-    BackgroundColor3 = Color3.fromRGB(12, 18, 25),
+corner(inputArea, 8)
+
+create("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 85, 120)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 155, 185))
+    })
+}, inputArea)
+
+local input = create("TextBox", {
+    Position = UDim2.new(0, 12, 0, 6),
+    Size = UDim2.new(1, -130, 1, -12),
+    BackgroundTransparency = 1,
+    Text = "",
+    PlaceholderText = "Perintahkan AI membangun sesuatu...",
+    PlaceholderColor3 = Color3.fromRGB(200, 230, 235),
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 14,
+    Font = Enum.Font.Gotham,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ClearTextOnFocus = false
+}, inputArea)
+
+local sendButton = create("TextButton", {
+    Position = UDim2.new(1, -61, 0, 7),
+    Size = UDim2.new(0, 54, 1, -14),
+    BackgroundColor3 = Color3.fromRGB(0, 55, 75),
+    Text = "ENTER",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 11,
+    Font = Enum.Font.GothamBold,
+    BorderSizePixel = 0
+}, inputArea)
+corner(sendButton, 6)
+
+local objButton = create("TextButton", {
+    Position = UDim2.new(1, -105, 1, -31),
+    Size = UDim2.new(0, 39, 0, 22),
+    BackgroundColor3 = Color3.fromRGB(0, 65, 85),
+    Text = "OBJ",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 10,
+    Font = Enum.Font.GothamBold,
+    BorderSizePixel = 0
+}, inputArea)
+corner(objButton, 5)
+
+-- OBJECT PANEL
+local objectPanel = create("Frame", {
+    Position = UDim2.new(0.03, 0, 0.13, 0),
+    Size = UDim2.new(0.94, 0, 0.72, 0),
+    BackgroundColor3 = Color3.fromRGB(10, 18, 27),
     BorderSizePixel = 0,
-    Visible = false
-}, gui)
-corner(explorer, 10)
-stroke(explorer)
+    Visible = false,
+    ZIndex = 5
+}, panel)
+
+corner(objectPanel, 9)
+outline(objectPanel)
 
 create("TextLabel", {
-    Position = UDim2.new(0, 12, 0, 5),
-    Size = UDim2.new(1, -80, 0, 28),
+    Position = UDim2.new(0, 10, 0, 5),
+    Size = UDim2.new(1, -50, 0, 28),
     BackgroundTransparency = 1,
     Text = "PROJECT OBJECTS",
     TextColor3 = Color3.fromRGB(100, 220, 240),
     TextSize = 13,
     Font = Enum.Font.GothamBold,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, explorer)
+    TextXAlignment = Enum.TextXAlignment.Left,
+    ZIndex = 6
+}, objectPanel)
 
-local refreshButton = create("TextButton", {
-    Position = UDim2.new(1, -65, 0, 6),
-    Size = UDim2.new(0, 27, 0, 25),
-    BackgroundColor3 = Color3.fromRGB(25, 65, 80),
-    Text = "↻",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 17,
-    BorderSizePixel = 0
-}, explorer)
-corner(refreshButton, 5)
-
-local closeExplorer = create("TextButton", {
-    Position = UDim2.new(1, -33, 0, 6),
+local objectClose = create("TextButton", {
+    Position = UDim2.new(1, -35, 0, 5),
     Size = UDim2.new(0, 27, 0, 25),
     BackgroundColor3 = Color3.fromRGB(100, 40, 45),
     Text = "×",
     TextColor3 = Color3.new(1, 1, 1),
     TextSize = 17,
-    BorderSizePixel = 0
-}, explorer)
-corner(closeExplorer, 5)
-
-local serviceBar = create("ScrollingFrame", {
-    Position = UDim2.new(0, 8, 0, 36),
-    Size = UDim2.new(1, -16, 0, 30),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 2,
-    ScrollingDirection = Enum.ScrollingDirection.X,
-    CanvasSize = UDim2.new(0, 0, 0, 0)
-}, explorer)
-
-local services = {
-    "Workspace",
-    "StarterGui",
-    "ReplicatedStorage",
-    "ServerStorage",
-    "ServerScriptService",
-    "StarterPack",
-    "Lighting",
-    "SoundService"
-}
-
-local currentService = "Workspace"
-local serviceButtons = {}
+    ZIndex = 6
+}, objectPanel)
+corner(objectClose, 5)
 
 local objectList = create("ScrollingFrame", {
-    Position = UDim2.new(0, 8, 0, 72),
-    Size = UDim2.new(1, -16, 1, -80),
-    BackgroundColor3 = Color3.fromRGB(7, 12, 18),
+    Position = UDim2.new(0, 8, 0, 36),
+    Size = UDim2.new(1, -16, 1, -44),
+    BackgroundColor3 = Color3.fromRGB(5, 10, 16),
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
     CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
-}, explorer)
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ZIndex = 6
+}, objectPanel)
 corner(objectList, 6)
 
 local objectLayout = create("UIListLayout", {
@@ -322,366 +286,242 @@ local objectLayout = create("UIListLayout", {
 
 create("UIPadding", {
     PaddingTop = UDim.new(0, 5),
-    PaddingBottom = UDim.new(0, 5),
     PaddingLeft = UDim.new(0, 5),
-    PaddingRight = UDim.new(0, 5)
+    PaddingRight = UDim.new(0, 5),
+    PaddingBottom = UDim.new(0, 5)
 }, objectList)
 
-local function getService(name)
-    local ok, result = pcall(function()
-        return game:GetService(name)
-    end)
-    return ok and result or nil
-end
-
-local function clearObjectRows()
+local function refreshObjects()
     for _, child in ipairs(objectList:GetChildren()) do
         if child:IsA("Frame") then
             child:Destroy()
         end
     end
-end
 
-local function refreshObjects()
-    clearObjectRows()
-
-    local root = getService(currentService)
-    if not root then
-        notify("Service tidak ditemukan")
-        return
-    end
-
-    local descendants = root:GetDescendants()
     local count = 0
 
-    for _, item in ipairs(descendants) do
+    for _, item in ipairs(Workspace:GetDescendants()) do
         count = count + 1
+
+        if count > 250 then
+            break
+        end
 
         local row = create("Frame", {
             Size = UDim2.new(1, -4, 0, 34),
-            BackgroundColor3 = Color3.fromRGB(22, 32, 42),
+            BackgroundColor3 = Color3.fromRGB(23, 34, 45),
             BorderSizePixel = 0,
-            LayoutOrder = count
+            LayoutOrder = count,
+            ZIndex = 7
         }, objectList)
         corner(row, 5)
 
         create("TextLabel", {
-            Position = UDim2.new(0, 8, 0, 0),
-            Size = UDim2.new(1, -85, 1, 0),
+            Position = UDim2.new(0, 7, 0, 0),
+            Size = UDim2.new(1, -76, 1, 0),
             BackgroundTransparency = 1,
-            Text = item.Name .. "  ·  " .. item.ClassName,
-            TextColor3 = Color3.fromRGB(220, 235, 240),
+            Text = item.Name .. " · " .. item.ClassName,
+            TextColor3 = Color3.fromRGB(225, 240, 245),
             TextSize = 10,
             Font = Enum.Font.Gotham,
             TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 8
         }, row)
 
-        local deleteButton = create("TextButton", {
-            Position = UDim2.new(1, -65, 0, 4),
-            Size = UDim2.new(0, 59, 1, -8),
-            BackgroundColor3 = Color3.fromRGB(125, 45, 50),
+        local delete = create("TextButton", {
+            Position = UDim2.new(1, -63, 0, 4),
+            Size = UDim2.new(0, 58, 1, -8),
+            BackgroundColor3 = Color3.fromRGB(120, 45, 50),
             Text = "HAPUS",
             TextColor3 = Color3.new(1, 1, 1),
             TextSize = 9,
             Font = Enum.Font.GothamBold,
-            BorderSizePixel = 0
+            BorderSizePixel = 0,
+            ZIndex = 8
         }, row)
-        corner(deleteButton, 4)
+        corner(delete, 4)
 
-        deleteButton.MouseButton1Click:Connect(function()
+        delete.MouseButton1Click:Connect(function()
             if item and item.Parent then
                 local name = item.Name
-                local ok = pcall(function()
+                pcall(function()
                     item:Destroy()
                 end)
 
-                notify(ok and ("Dihapus: " .. name) or "Gagal menghapus objek")
+                status.Text = "Dihapus: " .. name
                 refreshObjects()
             end
         end)
     end
 
-    notify(count .. " objek ditemukan")
+    status.Text = count .. " objek ditampilkan"
 end
-
-for i, serviceName in ipairs(services) do
-    local btn = create("TextButton", {
-        Position = UDim2.new(0, (i - 1) * 112, 0, 0),
-        Size = UDim2.new(0, 106, 0, 27),
-        BackgroundColor3 = Color3.fromRGB(30, 40, 50),
-        Text = serviceName,
-        TextColor3 = Color3.fromRGB(230, 240, 245),
-        TextSize = 10,
-        Font = Enum.Font.Gotham,
-        BorderSizePixel = 0
-    }, serviceBar)
-    corner(btn, 5)
-
-    serviceButtons[serviceName] = btn
-
-    btn.MouseButton1Click:Connect(function()
-        currentService = serviceName
-
-        for name, button in pairs(serviceButtons) do
-            button.BackgroundColor3 = name == currentService
-                and Color3.fromRGB(0, 130, 160)
-                or Color3.fromRGB(30, 40, 50)
-        end
-
-        refreshObjects()
-    end)
-end
-
-serviceScroll = serviceBar
-serviceBar.CanvasSize = UDim2.new(0, #services * 112, 0, 0)
-
-refreshButton.MouseButton1Click:Connect(refreshObjects)
-
-closeExplorer.MouseButton1Click:Connect(function()
-    explorer.Visible = false
-end)
 
 objButton.MouseButton1Click:Connect(function()
-    explorer.Visible = not explorer.Visible
-    chat.Visible = false
-
-    if explorer.Visible then
+    objectPanel.Visible = not objectPanel.Visible
+    if objectPanel.Visible then
         refreshObjects()
     end
 end)
 
--- PROJECT CONTEXT FOR AI
-local function getProjectObjects()
-    local result = {}
-    local maxObjects = 160
+objectClose.MouseButton1Click:Connect(function()
+    objectPanel.Visible = false
+end)
 
-    for _, serviceName in ipairs(services) do
-        local root = getService(serviceName)
+-- SEND PROJECT CONTEXT
+local function getObjects()
+    local objects = {}
 
-        if root then
-            for _, item in ipairs(root:GetDescendants()) do
-                if #result >= maxObjects then
-                    table.insert(result, {
-                        name = "Object list truncated",
-                        service = serviceName,
-                        class = "Info"
-                    })
-                    return result
-                end
+    for _, item in ipairs(Workspace:GetDescendants()) do
+        if #objects >= 160 then
+            break
+        end
 
-                local pathParts = {}
-                local current = item
+        local path = {}
+        local current = item
 
-                while current and current ~= root do
-                    table.insert(pathParts, 1, current.Name)
-                    current = current.Parent
-                end
+        while current and current ~= Workspace do
+            table.insert(path, 1, current.Name)
+            current = current.Parent
+        end
 
-                table.insert(result, {
-                    name = item.Name,
-                    class = item.ClassName,
-                    service = serviceName,
-                    path = table.concat(pathParts, "/")
-                })
+        table.insert(objects, {
+            name = item.Name,
+            class = item.ClassName,
+            service = "Workspace",
+            path = table.concat(path, "/")
+        })
+    end
+
+    return objects
+end
+
+-- BUILD ENGINE
+local function createBuild(actions)
+    if type(actions) ~= "table" then
+        return 0
+    end
+
+    local groups = {}
+    local created = 0
+
+    for _, action in ipairs(actions) do
+        if created >= 80 then
+            break
+        end
+
+        if type(action) == "table"
+            and action.type == "create_part" then
+
+            local size = action.size or {4, 1, 4}
+            local position = action.position or {0, 2, 0}
+            local color = action.color or {0, 170, 210}
+
+            local function safeNumber(value, fallback, low, high)
+                local number = tonumber(value) or fallback
+                return math.max(low, math.min(high, number))
             end
+
+            local sx = safeNumber(size[1], 4, 0.5, 100)
+            local sy = safeNumber(size[2], 1, 0.5, 100)
+            local sz = safeNumber(size[3], 4, 0.5, 100)
+
+            local px = safeNumber(position[1], 0, -500, 500)
+            local py = safeNumber(position[2], 2, -500, 500)
+            local pz = safeNumber(position[3], 0, -500, 500)
+
+            local r = safeNumber(color[1], 0, 0, 255)
+            local g = safeNumber(color[2], 170, 0, 255)
+            local b = safeNumber(color[3], 210, 0, 255)
+
+            local groupName = tostring(action.group or "UGC_Build")
+            local model = groups[groupName]
+
+            if not model then
+                model = Workspace:FindFirstChild(groupName)
+
+                if not model or not model:IsA("Model") then
+                    model = Instance.new("Model")
+                    model.Name = groupName
+                    model.Parent = Workspace
+                end
+
+                groups[groupName] = model
+            end
+
+            local part = Instance.new("Part")
+            part.Name = tostring(action.name or "UGC_Object"):sub(1, 48)
+            part.Size = Vector3.new(sx, sy, sz)
+            part.Position = Vector3.new(px, py, pz)
+            part.Anchored = true
+            part.Color = Color3.fromRGB(r, g, b)
+            part.TopSurface = Enum.SurfaceType.Smooth
+            part.BottomSurface = Enum.SurfaceType.Smooth
+
+            local shape = action.shape or "Block"
+
+            if shape == "Ball" then
+                part.Shape = Enum.PartType.Ball
+            elseif shape == "Cylinder" then
+                part.Shape = Enum.PartType.Cylinder
+            else
+                part.Shape = Enum.PartType.Block
+            end
+
+            part.Parent = model
+            created = created + 1
         end
     end
 
-    return result
+    return created
 end
 
--- LOCAL OBJECT HELPERS
-local function makePart(parent, name, size, position, color)
-    local part = Instance.new("Part")
-    part.Name = name
-    part.Size = size
-    part.Position = position
-    part.Anchored = true
-    part.Color = color or Color3.fromRGB(0, 170, 210)
-    part.TopSurface = Enum.SurfaceType.Smooth
-    part.BottomSurface = Enum.SurfaceType.Smooth
-    part.Parent = parent
-    return part
-end
-
-local function createStudio()
-    local old = Workspace:FindFirstChild("UGC_Creation_Studio")
-    if old then old:Destroy() end
-
-    local model = Instance.new("Model")
-    model.Name = "UGC_Creation_Studio"
-    model.Parent = Workspace
-
-    makePart(model, "StudioFloor",
-        Vector3.new(32, 1, 32),
-        Vector3.new(0, 0, 0),
-        Color3.fromRGB(35, 40, 55))
-
-    makePart(model, "DisplayPlatform",
-        Vector3.new(8, 1, 8),
-        Vector3.new(0, 1, 0),
-        Color3.fromRGB(0, 150, 190))
-
-    makePart(model, "BackWall",
-        Vector3.new(32, 12, 1),
-        Vector3.new(0, 6, -16),
-        Color3.fromRGB(20, 25, 38))
-
-    notify("Studio berhasil dibuat")
-end
-
-local function createSimplePart()
-    local count = 1
-
-    for _, item in ipairs(Workspace:GetChildren()) do
-        if item.Name:match("^UGC_Part_") then
-            count = count + 1
-        end
-    end
-
-    makePart(
-        Workspace,
-        "UGC_Part_" .. count,
-        Vector3.new(4, 1, 4),
-        Vector3.new(0, 2, count * 5),
-        Color3.fromRGB(0, 170, 210)
-    )
-
-    notify("Part berhasil dibuat")
-end
-
-local function createDummy()
-    local old = Workspace:FindFirstChild("UGC_Dummy")
-    if old then old:Destroy() end
-
-    local model = Instance.new("Model")
-    model.Name = "UGC_Dummy"
-    model.Parent = Workspace
-
-    local root = makePart(model, "HumanoidRootPart",
-        Vector3.new(2, 2, 1), Vector3.new(0, 4, 0),
-        Color3.fromRGB(80, 80, 90))
-
-    local torso = makePart(model, "Torso",
-        Vector3.new(2, 2, 1), Vector3.new(0, 4, 0),
-        Color3.fromRGB(40, 150, 210))
-
-    local head = makePart(model, "Head",
-        Vector3.new(2, 1, 1), Vector3.new(0, 5.5, 0),
-        Color3.fromRGB(240, 195, 150))
-
-    local leftArm = makePart(model, "Left Arm",
-        Vector3.new(1, 2, 1), Vector3.new(-1.5, 4, 0),
-        Color3.fromRGB(40, 150, 210))
-
-    local rightArm = makePart(model, "Right Arm",
-        Vector3.new(1, 2, 1), Vector3.new(1.5, 4, 0),
-        Color3.fromRGB(40, 150, 210))
-
-    local leftLeg = makePart(model, "Left Leg",
-        Vector3.new(1, 2, 1), Vector3.new(-0.5, 2, 0),
-        Color3.fromRGB(35, 45, 70))
-
-    local rightLeg = makePart(model, "Right Leg",
-        Vector3.new(1, 2, 1), Vector3.new(0.5, 2, 0),
-        Color3.fromRGB(35, 45, 70))
-
-    local humanoid = Instance.new("Humanoid")
-    humanoid.Parent = model
-
-    local function joint(name, part0, part1, c0, c1)
-        local motor = Instance.new("Motor6D")
-        motor.Name = name
-        motor.Part0 = part0
-        motor.Part1 = part1
-        motor.C0 = c0
-        motor.C1 = c1
-        motor.Parent = part0
-    end
-
-    joint("RootJoint", root, torso, CFrame.new(), CFrame.new())
-    joint("Neck", torso, head,
-        CFrame.new(0, 1, 0), CFrame.new(0, -0.5, 0))
-    joint("Left Shoulder", torso, leftArm,
-        CFrame.new(-1, 0.5, 0), CFrame.new(0.5, 0.5, 0))
-    joint("Right Shoulder", torso, rightArm,
-        CFrame.new(1, 0.5, 0), CFrame.new(-0.5, 0.5, 0))
-    joint("Left Hip", torso, leftLeg,
-        CFrame.new(-0.5, -1, 0), CFrame.new(0, 1, 0))
-    joint("Right Hip", torso, rightLeg,
-        CFrame.new(0.5, -1, 0), CFrame.new(0, 1, 0))
-
-    model.PrimaryPart = root
-    notify("Dummy R6 berhasil dibuat")
-end
-
-local function runLocalCommand(raw)
-    local command = string.lower(raw or "")
-    command = command:gsub("^%s+", ""):gsub("%s+$", "")
-
-    if command == "buat studio" then
-        createStudio()
-        return true
-    elseif command == "buat dummy" then
-        createDummy()
-        return true
-    elseif command == "buat part" then
-        createSimplePart()
-        return true
-    elseif command == "hapus studio" then
-        local studio = Workspace:FindFirstChild("UGC_Creation_Studio")
-
-        if studio then
-            studio:Destroy()
-            notify("Studio dihapus")
-        else
-            notify("Studio tidak ditemukan")
-        end
-
-        return true
-    end
-
-    return false
-end
-
--- ENRAI CONNECTION
+-- AI REQUEST
 local busy = false
 
-local function askAI(prompt)
+local function sendMessage()
     if busy then
-        notify("AI masih memproses...")
+        status.Text = "AI masih memproses..."
         return
     end
 
-    busy = true
-    sendButton.Text = "..."
-    notify("Menghubungkan ke Enrai...")
+    local prompt = input.Text:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if prompt == "" then
+        status.Text = "Tulis perintah terlebih dahulu"
+        return
+    end
+
+    input.Text = ""
+    objectPanel.Visible = false
 
     addMessage("KAMU", prompt, false)
 
+    busy = true
+    sendButton.Text = "..."
+
+    status.Text = "Mengirim ke Enrai AI..."
+
     task.spawn(function()
-        local objects = getProjectObjects()
+        local requestBody
 
-        local requestData = {
-            prompt = prompt,
-            objects = objects
-        }
-
-        local encoded
-        local encodeOK, encodeResult = pcall(function()
-            return HttpService:JSONEncode(requestData)
+        local encodeOK, encoded = pcall(function()
+            return HttpService:JSONEncode({
+                prompt = prompt,
+                objects = getObjects()
+            })
         end)
 
         if not encodeOK then
             busy = false
             sendButton.Text = "ENTER"
-            notify("Gagal membuat data project")
-            addMessage("SYSTEM", tostring(encodeResult), true)
+            status.Text = "Gagal menyiapkan data"
+            addMessage("SYSTEM", tostring(encoded), true)
             return
         end
 
-        encoded = encodeResult
+        requestBody = encoded
 
         local success, response = pcall(function()
             return HttpService:RequestAsync({
@@ -690,7 +530,7 @@ local function askAI(prompt)
                 Headers = {
                     ["Content-Type"] = "application/json"
                 },
-                Body = encoded
+                Body = requestBody
             })
         end)
 
@@ -698,25 +538,19 @@ local function askAI(prompt)
         sendButton.Text = "ENTER"
 
         if not success then
-            notify("Koneksi gagal")
+            status.Text = "Koneksi gagal"
             addMessage(
                 "SYSTEM",
-                "Tidak bisa menghubungi server Termux.\n\n" ..
-                tostring(response) ..
-                "\n\nPastikan server.py masih berjalan dan Rustudio mengizinkan HTTP.",
+                "Request gagal:\n" .. tostring(response) ..
+                "\n\nPastikan server Termux berjalan dan Rustudio mengizinkan HTTP.",
                 true
             )
             return
         end
 
         if not response.Success then
-            notify("Server mengembalikan error")
-            addMessage(
-                "SYSTEM",
-                "HTTP " .. tostring(response.StatusCode) ..
-                "\n" .. tostring(response.Body),
-                true
-            )
+            status.Text = "HTTP " .. tostring(response.StatusCode)
+            addMessage("SYSTEM", tostring(response.Body), true)
             return
         end
 
@@ -725,63 +559,67 @@ local function askAI(prompt)
         end)
 
         if not decodeOK or type(data) ~= "table" then
-            notify("Balasan AI tidak valid")
-            addMessage("SYSTEM", "Format balasan server tidak valid.", true)
+            status.Text = "Balasan server tidak valid"
+            addMessage("SYSTEM", tostring(response.Body), true)
             return
         end
 
-        if data.ok and data.reply then
-            notify("Enrai berhasil merespons")
-            addMessage("ENRAI AI", data.reply, true)
-        else
-            notify("AI mengembalikan error")
+        if not data.ok then
+            status.Text = "AI error"
             addMessage(
                 "SYSTEM",
-                tostring(data.error or data.message or "Unknown error"),
+                tostring(data.error or "Kesalahan AI") ..
+                "\n" .. tostring(data.detail or ""),
                 true
             )
+            return
+        end
+
+        addMessage(
+            "ENRAI AI",
+            tostring(data.reply or "AI tidak memberikan jawaban."),
+            true
+        )
+
+        local actionCount = createBuild(data.actions or {})
+
+        if actionCount > 0 then
+            status.Text = actionCount .. " objek berhasil dibuat!"
+            addMessage(
+                "BUILDER",
+                "Berhasil membuat " .. actionCount ..
+                " objek 3D di Workspace.",
+                true
+            )
+        else
+            status.Text = "AI selesai menjawab"
         end
     end)
 end
 
--- SEND MESSAGE
-local function sendMessage()
-    local prompt = input.Text
-    prompt = prompt:gsub("^%s+", ""):gsub("%s+$", "")
-
-    if prompt == "" then
-        notify("Tulis pesan terlebih dahulu")
-        return
-    end
-
-    input.Text = ""
-
-    -- Keep existing quick commands working
-    if runLocalCommand(prompt) then
-        addMessage("KAMU", prompt, false)
-        addMessage("SYSTEM", "Perintah lokal berhasil dijalankan.", true)
-        return
-    end
-
-    chat.Visible = true
-    explorer.Visible = false
-
-    askAI(prompt)
-end
-
+-- BUTTON + KEYBOARD ENTER
 sendButton.MouseButton1Click:Connect(sendMessage)
 
--- TOOLBAR
-openButton.Click:Connect(function()
-    gui.Enabled = not gui.Enabled
+input.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        sendMessage()
+    end
 end)
 
--- STARTUP
+closeButton.MouseButton1Click:Connect(function()
+    panel.Visible = false
+end)
+
+openButton.Click:Connect(function()
+    panel.Visible = not panel.Visible
+end)
+
+-- WELCOME
 addMessage(
-    "ENRAI AI",
-    "Halo! Aku sudah terhubung ke panel UGC Assistant. " ..
-    "Kamu bisa bertanya tentang project dan objek yang terdeteksi.",
+    "ENRAI AI BUILDER",
+    "V5 siap. Aku bisa merancang dan membuat objek 3D di Workspace. " ..
+    "Coba perintahkan aku membuat studio editor untuk 11 pemain.",
     true
 )
 
-notify("UGC AI V4 siap")
+status.Text = "ENRAI AI BUILDER V5 READY"
