@@ -1,540 +1,549 @@
--- UGC AI ASSISTANT V6
--- MINI FLOATING COMMAND BAR
--- Enrai AI + 3D Builder + Object Explorer
 
-local CoreGui = game:GetService("CoreGui")
-local Workspace = game:GetService("Workspace")
-local HttpService = game:GetService("HttpService")
+--[[
+    UGC EDITOR V2
+    LocalScript
+    StarterPlayer > StarterPlayerScripts
 
-local API_URL = "http://127.0.0.1:8765/ask"
+    R15 Dummy + Object Editor
+]]
 
--- CLEANUP
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local CAS = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+local active = true
+local selected = nil
+local currentTool = "Select"
+local objects = Instance.new("Folder")
+objects.Name = "UGC_Editor_Workspace"
+objects.Parent = workspace
+
+local oldCameraType = camera.CameraType
+local oldCameraSubject = camera.CameraSubject
+local oldCameraFov = camera.FieldOfView
+
+local oldMovement = {}
+local transparencyBackup = {}
+
+-- CLEAN OLD GUI
+local previous = playerGui:FindFirstChild("UGCEditorInterface")
+if previous then previous:Destroy() end
+
+-- LOCK PLAYER
+local controls
+
 pcall(function()
-    local old = CoreGui:FindFirstChild("UGCAssistantV6")
-    if old then old:Destroy() end
+    local module = require(
+        player.PlayerScripts:WaitForChild("PlayerModule")
+    )
+    controls = module:GetControls()
+    controls:Disable()
 end)
 
--- TOOLBAR
-local toolbar = plugin:CreateToolbar("UGC Assistant")
-local openButton = toolbar:CreateButton(
-    "OpenUGCAssistant",
-    "Tampilkan Command Bar",
-    ""
-)
+local function lockPlayer(character)
+    local humanoid = character:WaitForChild("Humanoid")
+    local root = character:WaitForChild("HumanoidRootPart")
 
--- HELPERS
-local function create(class, props, parent)
-    local obj = Instance.new(class)
+    oldMovement = {
+        humanoid = humanoid,
+        root = root,
+        WalkSpeed = humanoid.WalkSpeed,
+        JumpPower = humanoid.JumpPower,
+        JumpHeight = humanoid.JumpHeight,
+        AutoRotate = humanoid.AutoRotate,
+        Anchored = root.Anchored
+    }
 
-    for k, v in pairs(props or {}) do
-        obj[k] = v
+    humanoid.WalkSpeed = 0
+    humanoid.JumpPower = 0
+    humanoid.JumpHeight = 0
+    humanoid.AutoRotate = false
+
+    humanoid:SetStateEnabled(
+        Enum.HumanoidStateType.Jumping, false
+    )
+
+    root.Anchored = true
+
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            transparencyBackup[part] = part.LocalTransparencyModifier
+            part.LocalTransparencyModifier = 1
+        end
     end
-
-    obj.Parent = parent
-    return obj
 end
 
-local function corner(parent, radius)
-    create("UICorner", {
-        CornerRadius = UDim.new(0, radius or 8)
-    }, parent)
+if player.Character then
+    lockPlayer(player.Character)
+end
+
+player.CharacterAdded:Connect(function(character)
+    if active then
+        task.wait(0.2)
+        lockPlayer(character)
+    end
+end)
+
+-- BLOCK MOVEMENT
+CAS:BindActionAtPriority(
+    "UGC_BlockMovement",
+    function()
+        return Enum.ContextActionResult.Sink
+    end,
+    false,
+    9999,
+    Enum.PlayerActions.CharacterForward,
+    Enum.PlayerActions.CharacterBackward,
+    Enum.PlayerActions.CharacterLeft,
+    Enum.PlayerActions.CharacterRight,
+    Enum.PlayerActions.CharacterJump
+)
+
+-- CREATE DEFAULT R15 DUMMY
+local dummy
+local dummyHumanoid
+
+local function createDummy()
+    local description = Instance.new("HumanoidDescription")
+
+    local success, result = pcall(function()
+        return Players:CreateHumanoidModelFromDescriptionAsync(
+            description,
+            Enum.HumanoidRigType.R15
+        )
+    end)
+
+    description:Destroy()
+
+    if not success then
+        warn("[UGC] Dummy generation failed:", result)
+        return false
+    end
+
+    dummy = result
+    dummy.Name = "UGC_Dummy"
+    dummy.Parent = objects
+
+    dummyHumanoid = dummy:FindFirstChildOfClass("Humanoid")
+
+    for _, item in ipairs(dummy:GetDescendants()) do
+        if item:IsA("BasePart") then
+            item.Anchored = true
+            item.CanCollide = false
+            item.CanTouch = false
+        end
+    end
+
+    dummy:PivotTo(CFrame.new(0, 3, -8))
+
+    if dummyHumanoid then
+        dummyHumanoid.DisplayDistanceType =
+            Enum.HumanoidDisplayDistanceType.None
+    end
+
+    return true
+end
+
+local generated, generationError = pcall(createDummy)
+
+if not generated then
+    warn("[UGC] Error:", generationError)
+end
+
+-- CAMERA
+if dummyHumanoid then
+    camera.CameraType = Enum.CameraType.Custom
+    camera.CameraSubject = dummyHumanoid
 end
 
 -- GUI
-local gui = create("ScreenGui", {
-    Name = "UGCAssistantV6",
-    ResetOnSpawn = false,
-    IgnoreGuiInset = true,
-    DisplayOrder = 999
-}, CoreGui)
+local gui = Instance.new("ScreenGui")
+gui.Name = "UGCEditorInterface"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = playerGui
 
--- COMMAND BAR
-local bar = create("Frame", {
-    Name = "CommandBar",
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -18),
-    Size = UDim2.new(0.72, 0, 0, 48),
-    BackgroundColor3 = Color3.fromRGB(0, 105, 145),
-    BorderSizePixel = 0
-}, gui)
+local function create(class, parent, properties)
+    local instance = Instance.new(class)
 
-corner(bar, 8)
+    for key, value in pairs(properties) do
+        instance[key] = value
+    end
 
-create("UIStroke", {
-    Color = Color3.fromRGB(75, 205, 230),
-    Thickness = 1,
-    Transparency = 0.25
-}, bar)
-
-create("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 90, 130)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 145, 180)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 95, 135))
-    }),
-    Rotation = 0
-}, bar)
-
--- INPUT
-local input = create("TextBox", {
-    Name = "CommandInput",
-    Position = UDim2.new(0, 12, 0, 5),
-    Size = UDim2.new(1, -112, 1, -10),
-    BackgroundTransparency = 1,
-    Text = "",
-    PlaceholderText = "tulis perintah di sini...",
-    PlaceholderColor3 = Color3.fromRGB(205, 230, 240),
-    TextColor3 = Color3.fromRGB(255, 255, 255),
-    TextSize = 14,
-    Font = Enum.Font.Gotham,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    ClearTextOnFocus = false
-}, bar)
-
--- OBJ BUTTON
-local objButton = create("TextButton", {
-    Name = "ObjectButton",
-    Position = UDim2.new(1, -94, 0, 7),
-    Size = UDim2.new(0, 38, 1, -14),
-    BackgroundColor3 = Color3.fromRGB(0, 65, 90),
-    Text = "OBJ",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 10,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, bar)
-
-corner(objButton, 5)
-
--- SEND BUTTON
-local sendButton = create("TextButton", {
-    Name = "SendButton",
-    AnchorPoint = Vector2.new(1, 1),
-    Position = UDim2.new(1, -4, 0, -7),
-    Size = UDim2.new(0, 64, 0, 25),
-    BackgroundColor3 = Color3.fromRGB(0, 55, 80),
-    Text = "SEND",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 11,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, bar)
-
-corner(sendButton, 5)
-
--- SMALL STATUS NOTIFICATION
-local status = create("TextLabel", {
-    Name = "Status",
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -77),
-    Size = UDim2.new(0.72, 0, 0, 24),
-    BackgroundColor3 = Color3.fromRGB(8, 25, 35),
-    BackgroundTransparency = 0.12,
-    Text = "ENRAI AI READY",
-    TextColor3 = Color3.fromRGB(140, 235, 240),
-    TextSize = 11,
-    Font = Enum.Font.Gotham,
-    TextWrapped = true,
-    Visible = true
-}, gui)
-
-corner(status, 6)
-
-local busy = false
-local statusToken = 0
-
-local function notify(message)
-    statusToken = statusToken + 1
-    local thisToken = statusToken
-
-    status.Text = tostring(message)
-    status.Visible = true
-
-    task.delay(5, function()
-        if statusToken == thisToken and not busy then
-            status.Text = "ENRAI AI READY"
-        end
-    end)
+    instance.Parent = parent
+    return instance
 end
 
--- OBJECT EXPLORER
-local explorer = create("Frame", {
-    Name = "ObjectExplorer",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.new(0.5, 0, 0.46, 0),
-    Size = UDim2.new(0.78, 0, 0.55, 0),
-    BackgroundColor3 = Color3.fromRGB(9, 17, 26),
-    BorderSizePixel = 0,
-    Visible = false
-}, gui)
+local function round(object, radius)
+    create("UICorner", object, {
+        CornerRadius = UDim.new(0, radius)
+    })
+end
 
-corner(explorer, 9)
+local function outline(object, color)
+    create("UIStroke", object, {
+        Color = color,
+        Thickness = 1,
+        Transparency = 0.2
+    })
+end
 
-create("UIStroke", {
-    Color = Color3.fromRGB(35, 175, 210),
-    Thickness = 1
-}, explorer)
+local purple = Color3.fromRGB(133, 99, 255)
+local background = Color3.fromRGB(17, 19, 30)
+local buttonColor = Color3.fromRGB(37, 40, 57)
+local white = Color3.fromRGB(245, 245, 255)
 
-local explorerTitle = create("TextLabel", {
-    Position = UDim2.new(0, 10, 0, 5),
-    Size = UDim2.new(1, -85, 0, 30),
+-- TOP BAR
+local top = create("Frame", gui, {
+    Size = UDim2.new(1, -20, 0, 54),
+    Position = UDim2.new(0, 10, 0, 10),
+    BackgroundColor3 = background,
+    BorderSizePixel = 0
+})
+round(top, 12)
+outline(top, purple)
+
+create("TextLabel", top, {
+    Size = UDim2.new(0.55, 0, 1, 0),
+    Position = UDim2.new(0, 14, 0, 0),
     BackgroundTransparency = 1,
-    Text = "PROJECT OBJECTS",
-    TextColor3 = Color3.fromRGB(120, 225, 240),
-    TextSize = 12,
+    Text = "UGC EDITOR  /  V2",
+    TextColor3 = white,
     Font = Enum.Font.GothamBold,
+    TextSize = 15,
     TextXAlignment = Enum.TextXAlignment.Left
-}, explorer)
+})
 
-local refreshButton = create("TextButton", {
-    Position = UDim2.new(1, -65, 0, 7),
-    Size = UDim2.new(0, 25, 0, 25),
-    BackgroundColor3 = Color3.fromRGB(25, 75, 95),
-    Text = "↻",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 16,
+local exit = create("TextButton", top, {
+    Size = UDim2.new(0, 65, 0, 34),
+    Position = UDim2.new(1, -76, 0.5, -17),
+    BackgroundColor3 = Color3.fromRGB(190, 53, 68),
+    Text = "EXIT",
+    TextColor3 = white,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13
+})
+round(exit, 8)
+
+-- EDITOR PANEL
+local panel = create("Frame", gui, {
+    Size = UDim2.new(0, 155, 0.66, 0),
+    Position = UDim2.new(0, 10, 0.18, 0),
+    BackgroundColor3 = background,
     BorderSizePixel = 0
-}, explorer)
+})
+round(panel, 12)
+outline(panel, Color3.fromRGB(70, 75, 105))
 
-corner(refreshButton, 5)
+create("TextLabel", panel, {
+    Size = UDim2.new(1, -16, 0, 35),
+    Position = UDim2.new(0, 10, 0, 3),
+    BackgroundTransparency = 1,
+    Text = "EDITOR TOOLS",
+    TextColor3 = purple,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left
+})
 
-local closeExplorer = create("TextButton", {
-    Position = UDim2.new(1, -34, 0, 7),
-    Size = UDim2.new(0, 25, 0, 25),
-    BackgroundColor3 = Color3.fromRGB(110, 40, 45),
-    Text = "×",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 17,
-    BorderSizePixel = 0
-}, explorer)
-
-corner(closeExplorer, 5)
-
-local objectList = create("ScrollingFrame", {
-    Position = UDim2.new(0, 8, 0, 40),
-    Size = UDim2.new(1, -16, 1, -48),
-    BackgroundColor3 = Color3.fromRGB(5, 11, 17),
+local scroll = create("ScrollingFrame", panel, {
+    Size = UDim2.new(1, -12, 1, -45),
+    Position = UDim2.new(0, 6, 0, 40),
+    BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 3,
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y
-}, explorer)
+    CanvasSize = UDim2.new(0, 0, 0, 520)
+})
 
-corner(objectList, 6)
-
-create("UIListLayout", {
-    Padding = UDim.new(0, 4),
+create("UIListLayout", scroll, {
+    Padding = UDim.new(0, 6),
     SortOrder = Enum.SortOrder.LayoutOrder
-}, objectList)
+})
 
-create("UIPadding", {
-    PaddingTop = UDim.new(0, 5),
-    PaddingBottom = UDim.new(0, 5),
-    PaddingLeft = UDim.new(0, 5),
-    PaddingRight = UDim.new(0, 5)
-}, objectList)
+local function makeButton(name, callback)
+    local button = create("TextButton", scroll, {
+        Size = UDim2.new(1, -6, 0, 36),
+        BackgroundColor3 = buttonColor,
+        Text = name,
+        TextColor3 = white,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        AutoButtonColor = true
+    })
 
-local function clearObjectRows()
-    for _, child in ipairs(objectList:GetChildren()) do
-        if child:IsA("Frame") then
-            child:Destroy()
-        end
-    end
+    round(button, 7)
+
+    button.MouseButton1Click:Connect(callback)
+
+    return button
 end
 
-local function refreshObjects()
-    clearObjectRows()
-
-    local descendants = Workspace:GetDescendants()
-    local count = 0
-
-    for _, item in ipairs(descendants) do
-        count = count + 1
-
-        if count > 250 then
-            break
-        end
-
-        local row = create("Frame", {
-            Size = UDim2.new(1, -4, 0, 32),
-            BackgroundColor3 = Color3.fromRGB(24, 36, 48),
-            BorderSizePixel = 0,
-            LayoutOrder = count
-        }, objectList)
-
-        corner(row, 5)
-
-        create("TextLabel", {
-            Position = UDim2.new(0, 7, 0, 0),
-            Size = UDim2.new(1, -70, 1, 0),
-            BackgroundTransparency = 1,
-            Text = item.Name .. " · " .. item.ClassName,
-            TextColor3 = Color3.fromRGB(225, 240, 245),
-            TextSize = 10,
-            Font = Enum.Font.Gotham,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd
-        }, row)
-
-        local deleteButton = create("TextButton", {
-            Position = UDim2.new(1, -60, 0, 4),
-            Size = UDim2.new(0, 55, 1, -8),
-            BackgroundColor3 = Color3.fromRGB(120, 45, 50),
-            Text = "HAPUS",
-            TextColor3 = Color3.new(1, 1, 1),
-            TextSize = 9,
-            Font = Enum.Font.GothamBold,
-            BorderSizePixel = 0
-        }, row)
-
-        corner(deleteButton, 4)
-
-        deleteButton.MouseButton1Click:Connect(function()
-            if item and item.Parent then
-                local name = item.Name
-
-                local ok = pcall(function()
-                    item:Destroy()
-                end)
-
-                if ok then
-                    notify("Dihapus: " .. name)
-                else
-                    notify("Gagal menghapus objek")
-                end
-
-                refreshObjects()
-            end
-        end)
+local function updateSelection()
+    if selected and not selected:IsDescendantOf(objects) then
+        selected = nil
     end
 
-    notify(count .. " objek terdeteksi")
-end
+    local old = gui:FindFirstChild("SelectionHighlight")
+    if old then old:Destroy() end
 
-objButton.MouseButton1Click:Connect(function()
-    explorer.Visible = not explorer.Visible
-
-    if explorer.Visible then
-        refreshObjects()
-    end
-end)
-
-refreshButton.MouseButton1Click:Connect(refreshObjects)
-
-closeExplorer.MouseButton1Click:Connect(function()
-    explorer.Visible = false
-end)
-
--- PROJECT CONTEXT
-local function getObjects()
-    local objects = {}
-
-    for _, item in ipairs(Workspace:GetDescendants()) do
-        if #objects >= 160 then
-            break
-        end
-
-        local path = {}
-        local current = item
-
-        while current and current ~= Workspace do
-            table.insert(path, 1, current.Name)
-            current = current.Parent
-        end
-
-        table.insert(objects, {
-            name = item.Name,
-            class = item.ClassName,
-            path = table.concat(path, "/")
+    if selected then
+        local highlight = create("Highlight", gui, {
+            Name = "SelectionHighlight",
+            Adornee = selected,
+            FillColor = purple,
+            OutlineColor = Color3.new(1, 1, 1),
+            FillTransparency = 0.72,
+            OutlineTransparency = 0
         })
     end
-
-    return objects
 end
 
--- SAFE 3D BUILDER
-local function safeNumber(value, fallback, minimum, maximum)
-    local number = tonumber(value) or fallback
-    return math.max(minimum, math.min(maximum, number))
+local function selectTool(tool)
+    currentTool = tool
+    print("[UGC] Tool:", tool)
 end
 
-local function buildObjects(actions)
-    if type(actions) ~= "table" then
-        return 0
-    end
-
-    local groups = {}
-    local created = 0
-
-    for _, action in ipairs(actions) do
-        if created >= 80 then
-            break
-        end
-
-        if type(action) == "table"
-            and action.type == "create_part" then
-
-            local size = action.size or {4, 1, 4}
-            local position = action.position or {0, 2, 0}
-            local color = action.color or {0, 170, 210}
-
-            local groupName = tostring(action.group or "UGC_Build"):sub(1, 48)
-            local model = groups[groupName]
-
-            if not model then
-                model = Workspace:FindFirstChild(groupName)
-
-                if not model or not model:IsA("Model") then
-                    model = Instance.new("Model")
-                    model.Name = groupName
-                    model.Parent = Workspace
-                end
-
-                groups[groupName] = model
-            end
-
-            local part = Instance.new("Part")
-
-            part.Name = tostring(action.name or "UGC_Object"):sub(1, 48)
-
-            part.Size = Vector3.new(
-                safeNumber(size[1], 4, 0.5, 100),
-                safeNumber(size[2], 1, 0.5, 100),
-                safeNumber(size[3], 4, 0.5, 100)
-            )
-
-            part.Position = Vector3.new(
-                safeNumber(position[1], 0, -500, 500),
-                safeNumber(position[2], 2, -500, 500),
-                safeNumber(position[3], 0, -500, 500)
-            )
-
-            part.Color = Color3.fromRGB(
-                safeNumber(color[1], 0, 0, 255),
-                safeNumber(color[2], 170, 0, 255),
-                safeNumber(color[3], 210, 0, 255)
-            )
-
-            part.Anchored = true
-            part.TopSurface = Enum.SurfaceType.Smooth
-            part.BottomSurface = Enum.SurfaceType.Smooth
-
-            local shape = action.shape
-
-            if shape == "Ball" then
-                part.Shape = Enum.PartType.Ball
-            elseif shape == "Cylinder" then
-                part.Shape = Enum.PartType.Cylinder
-            else
-                part.Shape = Enum.PartType.Block
-            end
-
-            part.Parent = model
-            created = created + 1
-        end
-    end
-
-    return created
-end
-
--- AI CONNECTION
-local function sendMessage()
-    if busy then
-        notify("AI sedang memproses...")
+-- SELECTION
+local function selectObject(part)
+    if not part or not part:IsA("BasePart") then
         return
     end
 
-    local prompt = input.Text
-    prompt = prompt:gsub("^%s+", ""):gsub("%s+$", "")
-
-    if prompt == "" then
-        notify("Tulis perintah terlebih dahulu")
+    if not part:IsDescendantOf(objects) then
         return
     end
 
-    busy = true
-    sendButton.Text = "..."
-    status.Text = "Menghubungi Enrai AI..."
-    input.Text = ""
+    selected = part
+    updateSelection()
 
-    task.spawn(function()
-        local okEncode, body = pcall(function()
-            return HttpService:JSONEncode({
-                prompt = prompt,
-                objects = getObjects()
-            })
-        end)
-
-        if not okEncode then
-            busy = false
-            sendButton.Text = "SEND"
-            notify("Gagal menyiapkan data")
-            return
-        end
-
-        local success, response = pcall(function()
-            return HttpService:RequestAsync({
-                Url = API_URL,
-                Method = "POST",
-                Headers = {
-                    ["Content-Type"] = "application/json"
-                },
-                Body = body
-            })
-        end)
-
-        busy = false
-        sendButton.Text = "SEND"
-
-        if not success then
-            notify("Koneksi gagal: " .. tostring(response))
-            return
-        end
-
-        if not response.Success then
-            notify("HTTP " .. tostring(response.StatusCode))
-            return
-        end
-
-        local decoded, data = pcall(function()
-            return HttpService:JSONDecode(response.Body)
-        end)
-
-        if not decoded or type(data) ~= "table" then
-            notify("Respons AI tidak valid")
-            return
-        end
-
-        if not data.ok then
-            notify(tostring(data.error or "AI error"))
-            return
-        end
-
-        local reply = tostring(data.reply or "AI selesai.")
-
-        local actions = data.actions or {}
-        local count = buildObjects(actions)
-
-        if count > 0 then
-            notify("AI: " .. count .. " objek berhasil dibuat")
-        else
-            notify("ENRAI: " .. reply)
-        end
-    end)
+    print("[UGC] Selected:", part:GetFullName())
 end
 
-sendButton.MouseButton1Click:Connect(sendMessage)
+local function raycastSelection(position)
+    local ray = camera:ViewportPointToRay(
+        position.X,
+        position.Y
+    )
 
--- ENTER KEY
-input.FocusLost:Connect(function(enterPressed)
-    if enterPressed then
-        sendMessage()
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances = {objects}
+
+    local result = workspace:Raycast(
+        ray.Origin,
+        ray.Direction * 1000,
+        params
+    )
+
+    if result then
+        selectObject(result.Instance)
+    else
+        selected = nil
+        updateSelection()
+    end
+end
+
+UIS.InputBegan:Connect(function(input, processed)
+    if not active or processed then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        raycastSelection(input.Position)
     end
 end)
 
--- TOOLBAR
-openButton.Click:Connect(function()
-    gui.Enabled = not gui.Enabled
+-- CREATE OBJECT
+local function createPart()
+    local part = Instance.new("Part")
+    part.Name = "UGC_Part"
+    part.Size = Vector3.new(2, 2, 2)
+    part.Material = Enum.Material.SmoothPlastic
+    part.Color = purple
+    part.Anchored = true
+    part.CanCollide = false
+    part.Parent = objects
+
+    local pivot = dummy and dummy:GetPivot()
+        or CFrame.new(0, 3, -8)
+
+    part.CFrame = pivot * CFrame.new(0, 5, -3)
+
+    selectObject(part)
+end
+
+-- TRANSFORM
+local function move(x, y, z)
+    if not selected then return end
+
+    selected.CFrame = selected.CFrame *
+        CFrame.new(x, y, z)
+end
+
+local function rotate(x, y, z)
+    if not selected then return end
+
+    selected.CFrame = selected.CFrame *
+        CFrame.Angles(
+            math.rad(x),
+            math.rad(y),
+            math.rad(z)
+        )
+end
+
+local function scale(amount)
+    if not selected then return end
+
+    local size = selected.Size
+
+    selected.Size = Vector3.new(
+        math.max(0.2, size.X + amount),
+        math.max(0.2, size.Y + amount),
+        math.max(0.2, size.Z + amount)
+    )
+end
+
+-- TOOL BUTTONS
+makeButton("SELECT OBJECT", function()
+    selectTool("Select")
 end)
 
-notify("ENRAI AI READY")
+makeButton("CREATE +", function()
+    selectTool("Create")
+    createPart()
+end)
+
+makeButton("MOVE LEFT", function()
+    move(-0.25, 0, 0)
+end)
+
+makeButton("MOVE RIGHT", function()
+    move(0.25, 0, 0)
+end)
+
+makeButton("MOVE UP", function()
+    move(0, 0.25, 0)
+end)
+
+makeButton("MOVE DOWN", function()
+    move(0, -0.25, 0)
+end)
+
+makeButton("MOVE FORWARD", function()
+    move(0, 0, -0.25)
+end)
+
+makeButton("MOVE BACK", function()
+    move(0, 0, 0.25)
+end)
+
+makeButton("ROTATE X +", function()
+    rotate(15, 0, 0)
+end)
+
+makeButton("ROTATE Y +", function()
+    rotate(0, 15, 0)
+end)
+
+makeButton("ROTATE Z +", function()
+    rotate(0, 0, 15)
+end)
+
+makeButton("SCALE +", function()
+    scale(0.1)
+end)
+
+makeButton("SCALE -", function()
+    scale(-0.1)
+end)
+
+makeButton("DELETE OBJECT", function()
+    if selected and selected ~= dummy then
+        selected:Destroy()
+        selected = nil
+        updateSelection()
+    end
+end)
+
+makeButton("DESELECT", function()
+    selected = nil
+    updateSelection()
+end)
+
+-- SELECTED OBJECT LABEL
+local info = create("TextLabel", gui, {
+    Size = UDim2.new(0, 220, 0, 34),
+    Position = UDim2.new(0.5, -110, 1, -48),
+    BackgroundColor3 = background,
+    Text = "NO OBJECT SELECTED",
+    TextColor3 = white,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 11
+})
+round(info, 8)
+
+-- UPDATE OBJECT INFO
+RunService.RenderStepped:Connect(function()
+    if not active then return end
+
+    if selected and selected.Parent then
+        info.Text = "OBJECT: " .. selected.Name
+    else
+        info.Text = "NO OBJECT SELECTED"
+    end
+end)
+
+-- EXIT
+local function exitEditor()
+    if not active then return end
+    active = false
+
+    CAS:UnbindAction("UGC_BlockMovement")
+
+    if controls then
+        controls:Enable()
+    end
+
+    local humanoid = oldMovement.humanoid
+    local root = oldMovement.root
+
+    if humanoid and humanoid.Parent then
+        humanoid.WalkSpeed = oldMovement.WalkSpeed
+        humanoid.JumpPower = oldMovement.JumpPower
+        humanoid.JumpHeight = oldMovement.JumpHeight
+        humanoid.AutoRotate = oldMovement.AutoRotate
+
+        humanoid:SetStateEnabled(
+            Enum.HumanoidStateType.Jumping, true
+        )
+    end
+
+    if root and root.Parent then
+        root.Anchored = oldMovement.Anchored
+    end
+
+    for part, transparency in pairs(transparencyBackup) do
+        if part and part.Parent then
+            part.LocalTransparencyModifier = transparency
+        end
+    end
+
+    camera.CameraType = oldCameraType
+    camera.CameraSubject = oldCameraSubject
+    camera.FieldOfView = oldCameraFov
+
+    objects:Destroy()
+    gui:Destroy()
+
+    print("[UGC] Editor closed")
+end
+
+exit.MouseButton1Click:Connect(exitEditor)
+
+print("[UGC] UGC EDITOR V2 READY")
