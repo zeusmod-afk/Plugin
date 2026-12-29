@@ -1,107 +1,259 @@
--- script_runner.luau
--- Kotak teks "tulis script di sini..." + tombol "run".
--- Script hanya jalan saat mode uji coba (Play) aktif.
--- Toggle panel lewat tombol di toolbar.
 
-local RunService = game:GetService("RunService")
+-- FLOATING SCRIPT RUNNER
+-- RuStudio | Mobile Friendly
 
-local toolbar = plugin:CreateToolbar("Script Runner")
-local toggleButton = toolbar:CreateButton(
-	"Script Runner",
-	"Buka/tutup panel script",
-	""
-)
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
 
--- ScreenGui utama
+local player = Players.LocalPlayer
 local gui = Instance.new("ScreenGui")
-gui.Name = "ScriptRunnerGui"
+gui.Name = "FloatingScriptRunner"
 gui.ResetOnSpawn = false
-gui.Enabled = false
-gui.Parent = game:GetService("CoreGui")
+gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
 
--- Panel di bawah tengah layar
-local panel = Instance.new("Frame")
-panel.Name = "Panel"
-panel.AnchorPoint = Vector2.new(0.5, 1)
-panel.Position = UDim2.new(0.5, 0, 1, -20)
-panel.Size = UDim2.new(0, 520, 0, 200)
-panel.BackgroundTransparency = 1
-panel.Parent = gui
-
--- Kotak teks biru
-local box = Instance.new("TextBox")
-box.Name = "ScriptBox"
-box.Size = UDim2.new(1, 0, 1, -44)
-box.BackgroundColor3 = Color3.fromRGB(50, 150, 190)
-box.BorderSizePixel = 0
-box.MultiLine = true
-box.ClearTextOnFocus = false
-box.Text = ""
-box.PlaceholderText = "tulis script di sini..."
-box.PlaceholderColor3 = Color3.fromRGB(215, 235, 245)
-box.TextColor3 = Color3.new(1, 1, 1)
-box.Font = Enum.Font.Gotham
-box.TextSize = 18
-box.TextXAlignment = Enum.TextXAlignment.Left
-box.TextYAlignment = Enum.TextYAlignment.Top
-box.Parent = panel
-
-local boxCorner = Instance.new("UICorner")
-boxCorner.CornerRadius = UDim.new(0, 16)
-boxCorner.Parent = box
-
-local boxPadding = Instance.new("UIPadding")
-boxPadding.PaddingLeft = UDim.new(0, 12)
-boxPadding.PaddingTop = UDim.new(0, 10)
-boxPadding.Parent = box
-
--- Tombol "run" dengan background abu-abu
-local runButton = Instance.new("TextButton")
-runButton.Name = "RunButton"
-runButton.Size = UDim2.new(0, 120, 0, 36)
-runButton.AnchorPoint = Vector2.new(0.5, 0)
-runButton.Position = UDim2.new(0.5, 0, 1, -36)
-runButton.BackgroundColor3 = Color3.fromRGB(74, 74, 74)
-runButton.BorderSizePixel = 0
-runButton.Text = "run"
-runButton.TextColor3 = Color3.new(1, 1, 1)
-runButton.Font = Enum.Font.Gotham
-runButton.TextSize = 18
-runButton.AutoButtonColor = true
-runButton.Parent = panel
-
--- Jalankan script dari kotak teks
-local function runScript()
-	local source = box.Text
-	if source == "" then
-		print("[Script Runner] Kotak script masih kosong.")
-		return
+local function create(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do
+		obj[k] = v
 	end
+	obj.Parent = parent
+	return obj
+end
 
-	if not RunService:IsRunning() then
-		warn("[Script Runner] Tekan Play dulu. Script hanya jalan saat mode uji coba.")
-		return
+local function corner(obj, radius)
+	create("UICorner", {
+		CornerRadius = UDim.new(0, radius)
+	}, obj)
+end
+
+-- Floating bubble
+local bubble = create("TextButton", {
+	Size = UDim2.fromOffset(55, 55),
+	Position = UDim2.new(0, 15, 0.5, -27),
+	BackgroundColor3 = Color3.fromRGB(25, 140, 190),
+	Text = "RUN",
+	TextColor3 = Color3.new(1,1,1),
+	TextSize = 15,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+}, gui)
+corner(bubble, 50)
+
+-- Main panel
+local panel = create("Frame", {
+	Size = UDim2.new(0.85, 0, 0, 260),
+	Position = UDim2.new(0.075, 0, 0.5, -130),
+	BackgroundColor3 = Color3.fromRGB(12, 15, 20),
+	BorderSizePixel = 0,
+	Visible = true,
+}, gui)
+corner(panel, 18)
+
+create("UIStroke", {
+	Color = Color3.fromRGB(35, 150, 195),
+	Thickness = 1.5,
+}, panel)
+
+-- Header
+local header = create("TextButton", {
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundColor3 = Color3.fromRGB(18, 35, 48),
+	Text = "  SCRIPT RUNNER",
+	TextColor3 = Color3.new(1,1,1),
+	TextSize = 13,
+	Font = Enum.Font.GothamBold,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	BorderSizePixel = 0,
+}, panel)
+corner(header, 15)
+
+local close = create("TextButton", {
+	Size = UDim2.fromOffset(32, 30),
+	Position = UDim2.new(1, -36, 0, 4),
+	BackgroundColor3 = Color3.fromRGB(160, 55, 65),
+	Text = "×",
+	TextColor3 = Color3.new(1,1,1),
+	TextSize = 21,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+}, panel)
+corner(close, 8)
+
+-- Run button
+local run = create("TextButton", {
+	Size = UDim2.new(1, -24, 0, 35),
+	Position = UDim2.new(0, 12, 0, 47),
+	BackgroundColor3 = Color3.fromRGB(20, 140, 190),
+	Text = "RUN SCRIPT",
+	TextColor3 = Color3.new(1,1,1),
+	TextSize = 14,
+	Font = Enum.Font.GothamBold,
+	BorderSizePixel = 0,
+}, panel)
+corner(run, 9)
+
+-- Script textbox
+local input = create("TextBox", {
+	Size = UDim2.new(1, -24, 0, 125),
+	Position = UDim2.new(0, 12, 0, 90),
+	BackgroundColor3 = Color3.fromRGB(25, 105, 140),
+	TextColor3 = Color3.new(1,1,1),
+	PlaceholderColor3 = Color3.fromRGB(205, 225, 235),
+	PlaceholderText = "paste/tulis perintah disini...",
+	Text = "",
+	TextSize = 14,
+	Font = Enum.Font.Code,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ClearTextOnFocus = false,
+	MultiLine = true,
+	BorderSizePixel = 0,
+}, panel)
+corner(input, 12)
+
+create("UIPadding", {
+	PaddingTop = UDim.new(0, 10),
+	PaddingLeft = UDim.new(0, 10),
+	PaddingRight = UDim.new(0, 10),
+}, input)
+
+-- Status
+local status = create("TextLabel", {
+	Size = UDim2.new(1, -24, 0, 23),
+	Position = UDim2.new(0, 12, 1, -28),
+	BackgroundTransparency = 1,
+	Text = "Ready",
+	TextColor3 = Color3.fromRGB(100, 210, 180),
+	TextSize = 11,
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, panel)
+
+-- Drag system
+local dragging = false
+local dragStart
+local startPosition
+
+header.InputBegan:Connect(function(inputObject)
+	if inputObject.UserInputType == Enum.UserInputType.MouseButton1
+	or inputObject.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = inputObject.Position
+		startPosition = panel.Position
 	end
+end)
 
-	local fn, compileError = loadstring(source)
-	if not fn then
-		warn("[Script Runner] Error compile: " .. tostring(compileError))
-		return
+UIS.InputChanged:Connect(function(inputObject)
+	if dragging and (
+		inputObject.UserInputType == Enum.UserInputType.MouseMovement
+		or inputObject.UserInputType == Enum.UserInputType.Touch
+	) then
+		local delta = inputObject.Position - dragStart
+		panel.Position = UDim2.new(
+			startPosition.X.Scale,
+			startPosition.X.Offset + delta.X,
+			startPosition.Y.Scale,
+			startPosition.Y.Offset + delta.Y
+		)
 	end
+end)
 
-	local ok, runError = pcall(fn)
-	if ok then
-		print("[Script Runner] Script selesai dijalankan.")
+UIS.InputEnded:Connect(function(inputObject)
+	if inputObject.UserInputType == Enum.UserInputType.MouseButton1
+	or inputObject.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+-- Commands
+local function execute(command)
+	local args = string.split(command, " ")
+	local cmd = string.lower(args[1] or "")
+
+	if cmd == "" then return end
+
+	if cmd == "help" then
+		status.Text = "Commands: print, part, clear, speed, jump"
+		return
+
+	elseif cmd == "print" then
+		print(command:sub(7))
+		status.Text = "Printed successfully"
+
+	elseif cmd == "part" then
+		local part = Instance.new("Part")
+		part.Name = "RunnerPart"
+		part.Size = Vector3.new(4, 1, 4)
+		part.Position = player.Character
+			and player.Character:GetPivot().Position
+			or Vector3.new(0, 5, 0)
+		part.Anchored = true
+		part.Parent = workspace
+		status.Text = "Part created"
+
+	elseif cmd == "clear" then
+		for _, obj in ipairs(workspace:GetChildren()) do
+			if obj.Name == "RunnerPart" then
+				obj:Destroy()
+			end
+		end
+		status.Text = "Runner parts cleared"
+
+	elseif cmd == "speed" then
+		local humanoid = player.Character
+			and player.Character:FindFirstChildOfClass("Humanoid")
+		local value = tonumber(args[2])
+
+		if humanoid and value then
+			humanoid.WalkSpeed = math.clamp(value, 0, 100)
+			status.Text = "Speed changed"
+		else
+			status.Text = "Usage: speed 30"
+		end
+
+	elseif cmd == "jump" then
+		local humanoid = player.Character
+			and player.Character:FindFirstChildOfClass("Humanoid")
+		local value = tonumber(args[2])
+
+		if humanoid and value then
+			humanoid.JumpPower = math.clamp(value, 0, 150)
+			status.Text = "Jump changed"
+		else
+			status.Text = "Usage: jump 50"
+		end
+
 	else
-		warn("[Script Runner] Error runtime: " .. tostring(runError))
+		status.Text = "Unknown command: " .. cmd
 	end
 end
 
-runButton.Activated:Connect(runScript)
+run.Activated:Connect(function()
+	local success, err = pcall(function()
+		local lines = string.split(input.Text, "\n")
 
-toggleButton.Click:Connect(function()
-	gui.Enabled = not gui.Enabled
-	toggleButton:SetActive(gui.Enabled)
+		for _, line in ipairs(lines) do
+			execute(line)
+		end
+	end)
+
+	if not success then
+		status.Text = "Error: " .. tostring(err)
+	end
 end)
 
-print("[Script Runner] dimuat")
+close.Activated:Connect(function()
+	panel.Visible = false
+	bubble.Visible = true
+end)
+
+bubble.Activated:Connect(function()
+	panel.Visible = true
+	bubble.Visible = false
+end)
+
+bubble.Visible = false
+
+print("Floating Script Runner loaded!")
